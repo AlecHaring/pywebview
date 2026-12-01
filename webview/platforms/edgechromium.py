@@ -50,6 +50,16 @@ for platform in ('win-arm64', 'win-x64', 'win-x86'):
 logger = logging.getLogger('pywebview')
 renderer = 'edgechromium'
 
+# The first window's environment, which later windows reuse. A new environment starts the newest
+# installed WebView2 runtime, and once the runtime has been updated under a running app, that
+# runtime cannot open the user data folder the running browser process holds.
+_shared_environment = None
+
+
+def _forget_shared_environment(*_):
+    global _shared_environment
+    _shared_environment = None
+
 
 class EdgeChrome:
     def __init__(self, form: WinForms.Form, window: Window, cache_dir: str):
@@ -113,9 +123,11 @@ class EdgeChrome:
         self.ishtml = False
         self.html = DEFAULT_HTML
 
-        self.webview.EnsureCoreWebView2Async(None)
+        self.webview.EnsureCoreWebView2Async(_shared_environment)
 
     def clear_user_data(self):
+        _forget_shared_environment()
+
         if not _state['private_mode']:
             return
 
@@ -268,12 +280,18 @@ class EdgeChrome:
         self.ishtml = False
 
     def on_webview_ready(self, sender, args):
+        global _shared_environment
+
         if not args.IsSuccess:
             logger.error(
                 'WebView2 initialization failed with exception:\n '
                 + str(args.InitializationException)
             )
             return
+
+        if _shared_environment is None:
+            _shared_environment = sender.CoreWebView2.Environment
+            _shared_environment.BrowserProcessExited += _forget_shared_environment
 
         self.webview.CoreWebView2.SourceChanged += self.on_source_changed
         sender.CoreWebView2.NewWindowRequested += self.on_new_window_request
