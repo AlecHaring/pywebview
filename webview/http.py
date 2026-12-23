@@ -64,7 +64,8 @@ class ThreadedAdapter(bottle.ServerAdapter):
             self.options['handler_class'] = QuietHandler
 
         class ThreadAdapter(ThreadingMixIn, WSGIServer):
-            pass
+            # A page requests all its assets at once, and Windows refuses connections once the queue is full
+            request_queue_size = 128
 
         server = make_server(
             self.host, self.port, handler, server_class=ThreadAdapter, **self.options
